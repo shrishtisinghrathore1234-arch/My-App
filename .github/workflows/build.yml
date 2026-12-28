@@ -1,0 +1,26 @@
+
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          export PATH=$JAVA_HOME_17_X64/bin:$PATH
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          T=$ANDROID_HOME/build-tools/35.0.0
+          J=$ANDROID_HOME/platforms/android-35/android.jar
+          mkdir out
+          javac --release 8 -cp $J -d out MainActivity.java
+          $T/d8 --min-api 24 --lib $J --output out $(find out -name '*.class')
+          $T/aapt2 link -I $J --manifest AndroidManifest.xml -o out/a.apk
+          zip -j out/a.apk out/classes.dex
+          $T/zipalign -f 4 out/a.apk out/b.apk
+          keytool -genkeypair -keystore k.jks -storepass android -keypass android -alias k -keyalg RSA -validity 10000 -dname CN=me
+          $T/apksigner sign --ks k.jks --ks-pass pass:android --out MyApp.apk out/b.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          path: MyApp.apk
+          archive: false
+
