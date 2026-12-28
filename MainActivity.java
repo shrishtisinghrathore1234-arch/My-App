@@ -1,115 +1,206 @@
-
-package com.myapp.unlock;
-
 import android.app.Activity;
-import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.graphics.Color;
+import android.view.Gravity;
 import android.widget.*;
-import java.util.*;
+import android.view.View;
+import android.graphics.Typeface;
 
 public class MainActivity extends Activity {
-    // Change these two
-    static final String APP = "MyApp";
-    static final List<String> KEYS =
-        Arrays.asList("MYAPP-11111-AAAAA", "MYAPP-22222-BBBBB");
 
-    static final int GREY = 0xFF9AA5B1;
-    SharedPreferences prefs;
-    LinearLayout page;
+    private TextView timerText, statusText, progressText;
+    private ProgressBar progressBar;
+    private Button startButton, stopButton, resetButton;
+
+    private Handler handler = new Handler();
+    private int seconds = 45;
+    private int progress = 0;
+    private boolean running = false;
+
+    private int uplift = 1;
+    private int undo = 1;
+    private int hammer = 1;
+    private int finger = 1;
+    private int shuffle = 1;
+
+    private Runnable timer = new Runnable() {
+        @Override
+        public void run() {
+            if (!running) return;
+
+            timerText.setText("Time: " + seconds + " sec");
+
+            if (seconds > 0) {
+                seconds--;
+                handler.postDelayed(this, 1000);
+            } else {
+                running = false;
+                statusText.setText("Time finished!");
+            }
+        }
+    };
 
     @Override
-    protected void onCreate(Bundle state) {
-        super.onCreate(state);
-        prefs = getSharedPreferences("license", MODE_PRIVATE);
-        if (prefs.contains("key")) showHome(); else showActivation();
-    }
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
 
-    void showActivation() {
-        newPage();
-        page.addView(text(APP + " Activation", 26, Color.WHITE, true));
-        page.addView(text("Enter your license key and details to unlock.", 14, GREY, false));
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(25, 35, 25, 25);
+        layout.setGravity(Gravity.CENTER_HORIZONTAL);
+        layout.setBackgroundColor(Color.rgb(24, 28, 42));
 
-        LinearLayout card = column(16);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF1C2230);
-        bg.setCornerRadius(dp(12));
-        card.setBackground(bg);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(20);
-        page.addView(card, lp);
+        TextView heading = new TextView(this);
+        heading.setText("CRAZY ALPACA ASSISTANT");
+        heading.setTextColor(Color.WHITE);
+        heading.setTextSize(23);
+        heading.setTypeface(null, Typeface.BOLD);
+        layout.addView(heading);
 
-        EditText key = field(card, "License key", "MYAPP-XXXXX-XXXXX");
-        EditText name = field(card, "Username", "Username");
-        EditText uid = field(card, "User ID", "User ID");
-        TextView error = text("", 14, 0xFFFF7B72, false);
-        card.addView(error);
+        timerText = new TextView(this);
+        timerText.setText("Time: 45 sec");
+        timerText.setTextColor(Color.YELLOW);
+        timerText.setTextSize(35);
+        timerText.setPadding(10, 30, 10, 20);
+        layout.addView(timerText);
 
-        Button go = new Button(this);
-        go.setText("Activate license");
-        go.setTextColor(Color.WHITE);
-        go.setBackgroundTintList(ColorStateList.valueOf(0xFF0F8B6D));
-        card.addView(go);
+        statusText = new TextView(this);
+        statusText.setText("Ready to start");
+        statusText.setTextColor(Color.WHITE);
+        statusText.setTextSize(18);
+        layout.addView(statusText);
 
-        go.setOnClickListener(v -> {
-            String k = key.getText().toString().trim().toUpperCase(Locale.ROOT);
-            String n = name.getText().toString().trim();
-            String u = uid.getText().toString().trim();
-            if (k.isEmpty() || n.isEmpty() || u.isEmpty()) {
-                error.setText("Fill in all three fields");
-            } else if (!KEYS.contains(k)) {
-                error.setText("License key is not valid");
-            } else {
-                prefs.edit().putString("key", k).putString("name", n)
-                    .putString("uid", u).apply();
-                showHome();
+        startButton = makeButton("START 45 SECONDS");
+        stopButton = makeButton("STOP");
+        resetButton = makeButton("RESET");
+
+        layout.addView(startButton);
+        layout.addView(stopButton);
+        layout.addView(resetButton);
+
+        progressText = new TextView(this);
+        progressText.setTextColor(Color.WHITE);
+        progressText.setTextSize(18);
+        progressText.setPadding(5, 20, 5, 10);
+        layout.addView(progressText);
+
+        progressBar = new ProgressBar(
+            this, null,
+            android.R.attr.progressBarStyleHorizontal
+        );
+        progressBar.setMax(16);
+        layout.addView(progressBar);
+
+        Button matchButton = makeButton("MARK ONE MATCH");
+        layout.addView(matchButton);
+
+        String[] powers = {
+            "Uplift", "Undo", "Hammer", "Finger", "Shuffle"
+        };
+
+        for (String power : powers) {
+            Button b = makeButton(power + " - USE");
+            layout.addView(b);
+
+            b.setOnClickListener(v -> {
+                usePower(power);
+            });
+        }
+
+        updateProgress();
+        setContentView(layout);
+
+        startButton.setOnClickListener(v -> startTimer());
+
+        stopButton.setOnClickListener(v -> {
+            running = false;
+            handler.removeCallbacks(timer);
+            statusText.setText("Stopped");
+        });
+
+        resetButton.setOnClickListener(v -> resetGame());
+
+        matchButton.setOnClickListener(v -> {
+            if (progress < 16) {
+                progress++;
+                updateProgress();
             }
         });
     }
 
-    void showHome() {
-        newPage();
-        page.addView(text("Welcome, " + prefs.getString("name", ""), 24, Color.WHITE, true));
-        page.addView(text("Your app's features go here.", 15, GREY, false));
+    private Button makeButton(String name) {
+        Button button = new Button(this);
+        button.setText(name);
+        button.setTextSize(14);
+        return button;
     }
 
-    void newPage() {
-        page = column(20);
-        ScrollView s = new ScrollView(this);
-        s.setBackgroundColor(0xFF11151D);
-        s.addView(page);
-        setContentView(s);
+    private void startTimer() {
+        if (running) return;
+
+        if (seconds <= 0) {
+            statusText.setText("Press RESET first");
+            return;
+        }
+
+        running = true;
+        statusText.setText("Timer running");
+        handler.post(timer);
     }
 
-    LinearLayout column(int pad) {
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(pad), dp(pad), dp(pad), dp(pad));
-        return c;
+    private void resetGame() {
+        handler.removeCallbacks(timer);
+        running = false;
+        seconds = 45;
+        progress = 0;
+
+        uplift = undo = hammer = finger = shuffle = 1;
+
+        timerText.setText("Time: 45 sec");
+        statusText.setText("Ready to start");
+        updateProgress();
     }
 
-    TextView text(String s, int size, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(size);
-        t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
-        return t;
+    private void updateProgress() {
+        progressBar.setProgress(progress);
+        progressText.setText(
+            "Progress: " + progress + " / 16"
+        );
     }
 
-    EditText field(LinearLayout box, String label, String hint) {
-        box.addView(text(label, 13, GREY, false));
-        EditText e = new EditText(this);
-        e.setHint(hint);
-        e.setSingleLine();
-        box.addView(e);
-        return e;
+    private void usePower(String power) {
+        int remaining = 0;
+
+        switch (power) {
+            case "Uplift":
+                remaining = --uplift;
+                break;
+            case "Undo":
+                remaining = --undo;
+                break;
+            case "Hammer":
+                remaining = --hammer;
+                break;
+            case "Finger":
+                remaining = --finger;
+                break;
+            case "Shuffle":
+                remaining = --shuffle;
+                break;
+        }
+
+        if (remaining < 0) {
+            statusText.setText(power + " already used");
+        } else {
+            statusText.setText(power + " used");
+        }
     }
 
-    int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacks(timer);
+        super.onDestroy();
     }
 }
+
